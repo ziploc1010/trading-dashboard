@@ -1,0 +1,105 @@
+/* App With Router Styles */
+.app-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: #1a1a1f;
+  overflow: hidden;
+}
+
+/* Global Header */
+.global-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #252529;
+  border-bottom: 2px solid #2a2a2f;
+  padding: 0 20px;
+  height: 60px;
+  z-index: 1000;
+}
+
+.header-brand h1 {
+  font-size: 20px;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0;
+}
+
+/* Navigation */
+.header-nav {
+  display: flex;
+  gap: 0;
+  height: 100%;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  color: #9ca3af;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  border-bottom: 3px solid transparent;
+  transition: all 0.2s;
+  position: relative;
+}
+
+.nav-link:hover {
+  color: #e4e4e7;
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.nav-link.active {
+  color: #ffffff;
+  background: rgba(59, 130, 246, 0.15);
+  border-bottom-color: #3b82f6;
+}
+
+/* Header Info */
+.header-info {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.time {
+  font-size: 13px;
+  color: #9ca3af;
+  font-family: 'SF Mono', 'Monaco', 'Courier New', monospace;
+}
+
+/* App Content */
+.app-content {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .global-header {
+    flex-direction: column;
+    height: auto;
+    padding: 10px;
+  }
+
+  .header-brand {
+    margin-bottom: 10px;
+  }
+
+  .header-nav {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .nav-link {
+    padding: 10px 16px;
+    font-size: 13px;
+  }
+
+  .header-info {
+    display: none;
+  }
+}

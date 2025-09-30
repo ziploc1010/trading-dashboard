@@ -1,0 +1,25 @@
+# This file specifies files that are *not* uploaded to Google Cloud Platform
+# using gcloud.
+
+.gcloudignore
+.git
+.gitignore
+
+# Node.js dependencies
+node_modules/
+client/node_modules/
+
+# Build files
+client/src/
+client/public/
+client/tailwind.config.js
+client/package.json
+client/package-lock.json
+
+# Development files
+*.log
+.env.local
+.DS_Store
+
+# Keep only production files
+!client/build/

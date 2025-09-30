@@ -1,0 +1,25 @@
+# Google App Engine configuration
+runtime: nodejs18
+
+env_variables:
+  NODE_ENV: "production"
+
+handlers:
+- url: /api/.*
+  script: auto
+
+- url: /
+  static_files: client/build/index.html
+  upload: client/build/index.html
+
+- url: /static
+  static_dir: client/build/static
+
+- url: /.*
+  static_files: client/build/index.html
+  upload: client/build/index.html
+
+automatic_scaling:
+  min_instances: 1
+  max_instances: 5
+  target_cpu_utilization: 0.6

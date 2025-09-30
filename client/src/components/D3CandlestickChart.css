@@ -1,0 +1,221 @@
+.d3-chart-container {
+  background: #0a0a0c;
+  border: 1px solid #2a2a2f;
+  border-radius: 8px;
+  padding: 0;
+  height: auto;
+  position: relative;
+  overflow: hidden;
+  min-height: 850px;
+}
+
+.d3-chart-container svg {
+  overflow: visible;
+}
+
+.chart-header {
+  background: #141417;
+  border-bottom: 1px solid #2a2a2f;
+  padding: 10px 15px;
+}
+
+.chart-stats-bar {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stat-label {
+  font-size: 10px;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  font-weight: 500;
+}
+
+.stat-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: #e5e5e7;
+  white-space: nowrap;
+}
+
+.stat-value.high {
+  color: #10b981;
+}
+
+.stat-value.low {
+  color: #ef4444;
+}
+
+/* D3 Chart Styles */
+.d3-chart-container svg {
+  display: block;
+  cursor: crosshair;
+}
+
+.x-axis path,
+.x-axis line,
+.y-axis path,
+.y-axis line {
+  stroke: #2a2a2f;
+}
+
+.x-axis text,
+.y-axis text {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  font-size: 10px;
+  fill: #6b7280;
+}
+
+/* Candlestick styles */
+.body {
+  shape-rendering: crispEdges;
+}
+
+.wick {
+  shape-rendering: crispEdges;
+}
+
+/* Volume bars */
+.volume-bar {
+  shape-rendering: crispEdges;
+}
+
+/* Moving averages */
+.ema-9 {
+  stroke: #fbbf24;
+  stroke-width: 1.5;
+  fill: none;
+  opacity: 0.8;
+}
+
+.ema-21 {
+  stroke: #60a5fa;
+  stroke-width: 1.5;
+  fill: none;
+  opacity: 0.8;
+}
+
+/* Crosshair */
+.crosshair line {
+  pointer-events: none;
+}
+
+.price-label {
+  pointer-events: none;
+}
+
+/* Tooltip */
+.d3-tooltip {
+  position: absolute;
+  background: rgba(20, 20, 23, 0.95);
+  border: 1px solid #3a3a3f;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: #e5e5e7;
+  pointer-events: none;
+  z-index: 1000;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+}
+
+.d3-tooltip .tooltip-time {
+  font-weight: 600;
+  color: #60a5fa;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #3a3a3f;
+}
+
+.d3-tooltip div {
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* Loading state */
+.d3-chart-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 20px;
+  color: #9ca3af;
+}
+
+.d3-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #2a2a2f;
+  border-top-color: #60a5fa;
+  border-radius: 50%;
+  animation: d3-spin 1s linear infinite;
+}
+
+@keyframes d3-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.d3-chart-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  color: #ef4444;
+  font-size: 14px;
+}
+
+/* Grid lines */
+.grid line {
+  shape-rendering: crispEdges;
+}
+
+/* ThinkorSwim-style enhancements */
+.d3-chart-container {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Dark theme colors matching ThinkorSwim */
+.d3-chart-container {
+  background: linear-gradient(180deg, #0a0a0c 0%, #0f0f12 100%);
+}
+
+.chart-header {
+  background: linear-gradient(180deg, #1a1a1f 0%, #141417 100%);
+}
+
+/* Enhanced candlestick shadows */
+.body {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+}
+
+.wick {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.2));
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+  .chart-stats-bar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .stat-item {
+    flex: 1 1 30%;
+    min-width: 80px;
+  }
+}

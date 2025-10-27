@@ -6,7 +6,6 @@
   height: auto;
   position: relative;
   overflow: hidden;
-  min-height: 850px;
 }
 
 .d3-chart-container svg {
@@ -17,6 +16,35 @@
   background: #141417;
   border-bottom: 1px solid #2a2a2f;
   padding: 10px 15px;
+}
+
+.chart-header-compact {
+  background: #141417;
+  border-bottom: 1px solid #2a2a2f;
+  padding: 6px 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.chart-stat {
+  color: #e5e5e7;
+  white-space: nowrap;
+}
+
+.chart-stat.high {
+  color: #10b981;
+}
+
+.chart-stat.low {
+  color: #ef4444;
+}
+
+.chart-stat-divider {
+  color: #4a4a4f;
+  font-weight: 300;
 }
 
 .chart-stats-bar {

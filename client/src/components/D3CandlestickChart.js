@@ -65,16 +65,16 @@ const D3CandlestickChart = ({ chartData }) => {
       }
 
       // Dimensions - with fallback values
-      const margin = { top: 20, right: 80, bottom: 150, left: 50 };
+      const margin = { top: 20, right: 80, bottom: 40, left: 50 };
       const containerWidth = containerRef.current.clientWidth || 600;
       const width = Math.max(containerWidth - margin.left - margin.right, 400);
-      const height = 500; // Main chart height - increased for better visibility
-      const volumeHeight = 100; // Volume bar height
+      const height = 300; // Main chart height - compact for better space usage
+      const volumeHeight = 60; // Volume bar height
 
       console.log('Chart dimensions:', { containerWidth, width, height, dataLength: data.length });
 
       // SVG setup - Total height includes chart + volume + margins + spacing
-      const totalHeight = height + volumeHeight + margin.top + margin.bottom + 30; // Extra 30px for spacing between chart and volume
+      const totalHeight = height + volumeHeight + margin.top + margin.bottom + 10; // Extra 10px for spacing between chart and volume
       const svg = d3.select(svgRef.current)
         .attr('width', width + margin.left + margin.right)
         .attr('height', totalHeight)
@@ -137,78 +137,107 @@ const D3CandlestickChart = ({ chartData }) => {
       .attr('stroke-dasharray', '2,2')
       .attr('opacity', 0.3);
 
+      // Draw support/resistance zones first (background)
+      const priceRange = d3.max(data, d => d.high) - d3.min(data, d => d.low);
+      const currentPrice = data[data.length - 1].close;
+
+      // Support zone (below current price)
+      const supportLevel = currentPrice - (priceRange * 0.15);
+      g.append('rect')
+        .attr('x', 0)
+        .attr('y', yScale(currentPrice))
+        .attr('width', width)
+        .attr('height', yScale(supportLevel) - yScale(currentPrice))
+        .attr('fill', '#10b981')
+        .attr('opacity', 0.08);
+
+      // Resistance zone (above current price)
+      const resistanceLevel = currentPrice + (priceRange * 0.15);
+      g.append('rect')
+        .attr('x', 0)
+        .attr('y', yScale(resistanceLevel))
+        .attr('width', width)
+        .attr('height', yScale(currentPrice) - yScale(resistanceLevel))
+        .attr('fill', '#ef4444')
+        .attr('opacity', 0.08);
+
+      // Draw candlesticks (ThinkorSwim style)
+      const candleGroup = g.append('g')
+        .attr('class', 'candles');
+
+      // Draw wicks (high-low lines)
+      candleGroup.selectAll('.wick')
+        .data(data)
+        .enter().append('line')
+        .attr('class', 'wick')
+        .attr('x1', (d, i) => xScale(i) + xScale.bandwidth() / 2)
+        .attr('x2', (d, i) => xScale(i) + xScale.bandwidth() / 2)
+        .attr('y1', d => yScale(d.high))
+        .attr('y2', d => yScale(d.low))
+        .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444')
+        .attr('stroke-width', 1);
+
+      // Draw candle bodies (open-close rectangles)
+      candleGroup.selectAll('.body')
+        .data(data)
+        .enter().append('rect')
+        .attr('class', 'body')
+        .attr('x', (d, i) => xScale(i))
+        .attr('y', d => yScale(Math.max(d.open, d.close)))
+        .attr('width', xScale.bandwidth())
+        .attr('height', d => {
+          const bodyHeight = Math.abs(yScale(d.open) - yScale(d.close));
+          return Math.max(bodyHeight, 1); // Minimum 1px for doji candles
+        })
+        .attr('fill', d => d.close >= d.open ? '#10b981' : '#ef4444')
+        .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444')
+        .attr('stroke-width', 0.5);
+
       // Volume bars - Position them below the main chart with some spacing
       const volumeGroup = g.append('g')
-        .attr('transform', `translate(0, ${height + 40})`);
+        .attr('transform', `translate(0, ${height + 15})`);
 
       volumeGroup.selectAll('.volume-bar')
-      .data(data)
-      .enter().append('rect')
-      .attr('class', 'volume-bar')
-      .attr('x', (d, i) => xScale(i))
-      .attr('y', d => volumeScale(d.volume))
-      .attr('width', xScale.bandwidth())
-      .attr('height', d => volumeHeight - volumeScale(d.volume))
-      .attr('fill', d => d.close >= d.open ? '#10b98133' : '#ef444433');
+        .data(data)
+        .enter().append('rect')
+        .attr('class', 'volume-bar')
+        .attr('x', (d, i) => xScale(i))
+        .attr('y', d => volumeScale(d.volume))
+        .attr('width', xScale.bandwidth())
+        .attr('height', d => volumeHeight - volumeScale(d.volume))
+        .attr('fill', d => d.close >= d.open ? '#10b981' : '#ef4444')
+        .attr('opacity', 0.6);
 
-      // Candlesticks
-      const candleGroup = g.append('g');
-
-      // Wicks
-      candleGroup.selectAll('.wick')
-      .data(data)
-      .enter().append('line')
-      .attr('class', 'wick')
-      .attr('x1', (d, i) => xScale(i) + xScale.bandwidth() / 2)
-      .attr('x2', (d, i) => xScale(i) + xScale.bandwidth() / 2)
-      .attr('y1', d => yScale(d.high))
-      .attr('y2', d => yScale(d.low))
-      .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444')
-      .attr('stroke-width', 1);
-
-      // Bodies
-      candleGroup.selectAll('.body')
-      .data(data)
-      .enter().append('rect')
-      .attr('class', 'body')
-      .attr('x', (d, i) => xScale(i))
-      .attr('y', d => yScale(Math.max(d.open, d.close)))
-      .attr('width', xScale.bandwidth())
-      .attr('height', d => Math.abs(yScale(d.open) - yScale(d.close)) || 1)
-      .attr('fill', d => d.close >= d.open ? '#10b981' : 'transparent')
-      .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444')
-      .attr('stroke-width', 1);
-
-      // Moving averages (EMA 9 and EMA 21)
+      // Moving averages (EMA 9 and EMA 21) with curved lines
       if (data.length > 9) {
       const ema9 = calculateEMA(data.map(d => d.close), 9);
       const ema21 = calculateEMA(data.map(d => d.close), 21);
 
       const line9 = d3.line()
-        .x((d, i) => xScale(i) + xScale.bandwidth() / 2)
+        .x((d, i) => xScale(i + (data.length - ema9.length)) + xScale.bandwidth() / 2)
         .y(d => yScale(d))
-        .curve(d3.curveMonotoneX);
+        .curve(d3.curveCatmullRom.alpha(0.5)); // Smooth curve like in target
 
       g.append('path')
         .datum(ema9)
         .attr('class', 'ema-9')
         .attr('fill', 'none')
         .attr('stroke', '#fbbf24')
-        .attr('stroke-width', 1.5)
+        .attr('stroke-width', 2)
         .attr('d', line9);
 
       if (data.length > 21) {
         const line21 = d3.line()
-          .x((d, i) => xScale(i) + xScale.bandwidth() / 2)
+          .x((d, i) => xScale(i + (data.length - ema21.length)) + xScale.bandwidth() / 2)
           .y(d => yScale(d))
-          .curve(d3.curveMonotoneX);
+          .curve(d3.curveCatmullRom.alpha(0.5)); // Smooth curve like in target
 
         g.append('path')
           .datum(ema21)
           .attr('class', 'ema-21')
           .attr('fill', 'none')
-          .attr('stroke', '#60a5fa')
-          .attr('stroke-width', 1.5)
+          .attr('stroke', '#8b5cf6')
+          .attr('stroke-width', 2)
           .attr('d', line21);
       }
       }
@@ -523,29 +552,25 @@ const D3CandlestickChart = ({ chartData }) => {
 
   return (
     <div className="d3-chart-container" ref={containerRef}>
-      <div className="chart-header">
-        <div className="chart-stats-bar">
-          <div className="stat-item">
-            <span className="stat-label">Current:</span>
-            <span className="stat-value">${chartData?.currentPrice?.toFixed(2) || 'N/A'}</span>
-          </div>
-          <div className="stat-item">
-            <span className="stat-label">Prev Close:</span>
-            <span className="stat-value">${chartData?.previousClose?.toFixed(2) || chartData?.prevClose?.toFixed(2) || 'N/A'}</span>
-          </div>
-          <div className="stat-item">
-            <span className="stat-label">High:</span>
-            <span className="stat-value high">${chartData?.dayHigh?.toFixed(2) || chartData?.high?.toFixed(2) || 'N/A'}</span>
-          </div>
-          <div className="stat-item">
-            <span className="stat-label">Low:</span>
-            <span className="stat-value low">${chartData?.dayLow?.toFixed(2) || chartData?.low?.toFixed(2) || 'N/A'}</span>
-          </div>
-          <div className="stat-item">
-            <span className="stat-label">Volume:</span>
-            <span className="stat-value">{chartData?.volume ? (chartData.volume / 1000000).toFixed(2) + 'M' : 'N/A'}</span>
-          </div>
-        </div>
+      <div className="chart-header-compact">
+        <span className="chart-stat">
+          ${chartData?.currentPrice?.toFixed(2) || 'N/A'}
+        </span>
+        <span className="chart-stat-divider">|</span>
+        <span className="chart-stat">
+          Prev: ${chartData?.previousClose?.toFixed(2) || chartData?.prevClose?.toFixed(2) || 'N/A'}
+        </span>
+        <span className="chart-stat-divider">|</span>
+        <span className="chart-stat high">
+          H: ${chartData?.dayHigh?.toFixed(2) || chartData?.high?.toFixed(2) || 'N/A'}
+        </span>
+        <span className="chart-stat low">
+          L: ${chartData?.dayLow?.toFixed(2) || chartData?.low?.toFixed(2) || 'N/A'}
+        </span>
+        <span className="chart-stat-divider">|</span>
+        <span className="chart-stat">
+          Vol: {chartData?.volume ? (chartData.volume / 1000000).toFixed(2) + 'M' : 'N/A'}
+        </span>
       </div>
       <svg ref={svgRef} style={{ width: '100%', height: 'auto', display: 'block' }}></svg>
       {(!chartData?.candles || chartData.candles.length === 0) && (!chartData?.data || chartData.data.length === 0) && !chartData?.loading && (

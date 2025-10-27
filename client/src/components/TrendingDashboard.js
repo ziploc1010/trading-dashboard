@@ -17,14 +17,20 @@ const TrendingDashboard = () => {
   const [loadingNews, setLoadingNews] = useState(false);
 
   // Fetch trades data
-  const fetchTrades = async () => {
+  const fetchTrades = async (showLoading = false) => {
     try {
-      setLoading(true);
-      // Try multiple endpoints
+      // Only show loading state on initial load or manual refresh, not on auto-refresh
+      if (showLoading) {
+        setLoading(true);
+      }
+      // Try multiple endpoints - prioritize WSB portfolio endpoint
       const endpoints = [
-        'http://localhost:3000/api/trades',
+        'http://localhost:3001/api/wsb-portfolio',
+        '/api/wsb-portfolio',
+        'http://localhost:3000/api/wsb-portfolio',
+        'http://localhost:3001/api/trades',
         '/api/trades',
-        'http://localhost:3001/api/trades'
+        'http://localhost:3000/api/trades'
       ];
 
       let dataFound = false;
@@ -131,9 +137,10 @@ const TrendingDashboard = () => {
 
   // Initialize
   useEffect(() => {
-    fetchTrades();
-    // Refresh every 30 seconds
-    const interval = setInterval(fetchTrades, 30000);
+    // Show loading on initial fetch
+    fetchTrades(true);
+    // Auto-refresh every 60 seconds WITHOUT showing loading state (keeps data visible)
+    const interval = setInterval(() => fetchTrades(false), 60000);
     return () => clearInterval(interval);
   }, []);
 
@@ -352,7 +359,7 @@ const TrendingDashboard = () => {
                   <option value="MEDIUM">Medium (40-69)</option>
                   <option value="LOW">Low (&lt;40)</option>
                 </select>
-                <button className="refresh-btn" onClick={fetchTrades}>
+                <button className="refresh-btn" onClick={() => fetchTrades(true)}>
                   ↻ Refresh
                 </button>
               </div>
@@ -365,15 +372,23 @@ const TrendingDashboard = () => {
                 <table className="trade-table">
                   <thead>
                     <tr>
+                      <th onClick={() => handleSort('status')} className="sortable">
+                        STATUS {sortBy === 'status' && (sortDirection === 'asc' ? '↑' : '↓')}
+                      </th>
                       <th onClick={() => handleSort('symbol')} className="sortable">
                         SYMBOL {sortBy === 'symbol' && (sortDirection === 'asc' ? '↑' : '↓')}
                       </th>
                       <th onClick={() => handleSort('post_date')} className="sortable">
-                        DATE {sortBy === 'post_date' && (sortDirection === 'asc' ? '↑' : '↓')}
+                        BUY DATE {sortBy === 'post_date' && (sortDirection === 'asc' ? '↑' : '↓')}
+                      </th>
+                      <th onClick={() => handleSort('sell_date')} className="sortable">
+                        SELL DATE {sortBy === 'sell_date' && (sortDirection === 'asc' ? '↑' : '↓')}
                       </th>
                       <th onClick={() => handleSort('strategy')} className="sortable">
                         STRATEGY {sortBy === 'strategy' && (sortDirection === 'asc' ? '↑' : '↓')}
                       </th>
+                      <th>STRIKE</th>
+                      <th>EXPIRY</th>
                       <th onClick={() => handleSort('entry_price')} className="sortable">
                         ENTRY {sortBy === 'entry_price' && (sortDirection === 'asc' ? '↑' : '↓')}
                       </th>
@@ -391,47 +406,75 @@ const TrendingDashboard = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {tradesArray.map(trade => (
-                      <tr key={trade.id} className="trade-row">
-                        <td className="symbol" onClick={() => setSelectedTrade(trade)}>{trade.symbol}</td>
-                        <td onClick={() => setSelectedTrade(trade)}>
-                          {formatTradeDate(trade.post_date)}
-                        </td>
-                        <td onClick={() => setSelectedTrade(trade)}>{trade.strategy}</td>
-                        <td onClick={() => setSelectedTrade(trade)}>${trade.entry_price?.toFixed(2)}</td>
-                        <td onClick={() => setSelectedTrade(trade)}>${trade.current_price?.toFixed(2)}</td>
-                        <td className={getGainColor(trade.percent_gain)} onClick={() => setSelectedTrade(trade)}>
-                          {trade.percent_gain > 0 ? '+' : ''}{trade.percent_gain?.toFixed(2)}%
-                        </td>
-                        <td className={getConfidenceColor(trade.confidence_score)} onClick={() => setSelectedTrade(trade)}>
-                          {trade.confidence_score?.toFixed(0)}%
-                        </td>
-                        <td
-                          className={newsData[trade.symbol]?.has_news ? "news-cell clickable" : "news-cell"}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (newsData[trade.symbol]?.has_news) {
-                              fetchDetailedNews(trade.symbol);
-                            }
-                          }}
-                          title={newsData[trade.symbol]?.has_news ? 'Click to view news' : 'No recent news'}
-                        >
-                          {newsData[trade.symbol]?.has_news ? '📰' : ''}
-                        </td>
-                        <td
-                          className="source clickable"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (trade.url) {
-                              window.open(trade.url, '_blank');
-                            }
-                          }}
-                          title={trade.url ? 'Click to view source' : 'No source URL'}
-                        >
-                          {trade.source} {trade.url ? '🔗' : ''}
-                        </td>
-                      </tr>
-                    ))}
+                    {tradesArray.map(trade => {
+                      // Calculate expiration date (3 weeks from entry, next Friday)
+                      const getExpiration = () => {
+                        if (!trade.entry_date || !trade.strike) return '-';
+                        const entry = new Date(trade.entry_date);
+                        const exp = new Date(entry);
+                        exp.setDate(exp.getDate() + 21);
+                        const dayOfWeek = exp.getDay();
+                        const daysToFriday = (5 - dayOfWeek + 7) % 7;
+                        exp.setDate(exp.getDate() + (daysToFriday === 0 ? 7 : daysToFriday));
+                        return exp.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                      };
+
+                      return (
+                        <tr key={trade.id} className="trade-row">
+                          <td onClick={() => setSelectedTrade(trade)}>
+                            <span className={`status-badge status-${(trade.status || 'OPEN').toLowerCase()}`}>
+                              {trade.status || 'OPEN'}
+                            </span>
+                          </td>
+                          <td className="symbol" onClick={() => setSelectedTrade(trade)}>{trade.symbol}</td>
+                          <td onClick={() => setSelectedTrade(trade)}>
+                            {formatTradeDate(trade.post_date)}
+                          </td>
+                          <td onClick={() => setSelectedTrade(trade)}>
+                            {trade.sell_date ? formatTradeDate(trade.sell_date) : '-'}
+                          </td>
+                          <td onClick={() => setSelectedTrade(trade)}>{trade.strategy}</td>
+                          <td onClick={() => setSelectedTrade(trade)}>
+                            {trade.strike ? `$${trade.strike}` : '-'}
+                          </td>
+                          <td onClick={() => setSelectedTrade(trade)}>
+                            {getExpiration()}
+                          </td>
+                          <td onClick={() => setSelectedTrade(trade)}>${trade.entry_price?.toFixed(2)}</td>
+                          <td onClick={() => setSelectedTrade(trade)}>${trade.current_price?.toFixed(2)}</td>
+                          <td className={getGainColor(trade.percent_gain)} onClick={() => setSelectedTrade(trade)}>
+                            {trade.percent_gain > 0 ? '+' : ''}{trade.percent_gain?.toFixed(2)}%
+                          </td>
+                          <td className={getConfidenceColor(trade.confidence_score)} onClick={() => setSelectedTrade(trade)}>
+                            {trade.confidence_score?.toFixed(0)}%
+                          </td>
+                          <td
+                            className={newsData[trade.symbol]?.has_news ? "news-cell clickable" : "news-cell"}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (newsData[trade.symbol]?.has_news) {
+                                fetchDetailedNews(trade.symbol);
+                              }
+                            }}
+                            title={newsData[trade.symbol]?.has_news ? 'Click to view news' : 'No recent news'}
+                          >
+                            {newsData[trade.symbol]?.has_news ? '📰' : ''}
+                          </td>
+                          <td
+                            className="source clickable"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (trade.url) {
+                                window.open(trade.url, '_blank');
+                              }
+                            }}
+                            title={trade.url ? 'Click to view source' : 'No source URL'}
+                          >
+                            {trade.source} {trade.url ? '🔗' : ''}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -439,14 +482,20 @@ const TrendingDashboard = () => {
           </div>
         </div>
 
-        {/* Right Panel - Trade Details & News */}
-        <div className="trending-sidebar-right">
+        {/* Right Panel - Trade Details & News (Slide-out) */}
+        <div className={`trending-sidebar-right ${(selectedTrade || selectedNews) ? 'active' : ''}`}>
           <div className="panel details-panel">
             <div className="panel-header">
               <h3>{selectedNews ? `${selectedNews.symbol} News` : 'Trade Details'}</h3>
-              {selectedNews && (
-                <button className="close-news" onClick={() => setSelectedNews(null)}>×</button>
-              )}
+              <button
+                className="close-news"
+                onClick={() => {
+                  setSelectedNews(null);
+                  setSelectedTrade(null);
+                }}
+              >
+                ×
+              </button>
             </div>
             <div className="panel-content">
               {selectedNews ? (
@@ -500,8 +549,12 @@ const TrendingDashboard = () => {
                     </span>
                   </div>
                   <div className="detail-row">
-                    <span>Date:</span>
+                    <span>Buy Date:</span>
                     <span>{formatTradeDate(selectedTrade.post_date)}</span>
+                  </div>
+                  <div className="detail-row">
+                    <span>Sell Date:</span>
+                    <span>{selectedTrade.sell_date ? formatTradeDate(selectedTrade.sell_date) : '-'}</span>
                   </div>
                   <div className="detail-row">
                     <span>Entry Price:</span>

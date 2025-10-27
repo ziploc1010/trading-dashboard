@@ -55,8 +55,7 @@
   overflow: hidden;
 }
 
-.trending-sidebar-left,
-.trending-sidebar-right {
+.trending-sidebar-left {
   width: 320px;
   background: #1f1f23;
   display: flex;
@@ -64,14 +63,41 @@
   padding: 10px;
   gap: 10px;
   overflow-y: auto;
-}
-
-.trending-sidebar-left {
   border-right: 1px solid #2a2a2f;
 }
 
+/* Trade Details Modal Overlay */
 .trending-sidebar-right {
-  border-left: 1px solid #2a2a2f;
+  display: none;
+  position: fixed;
+  z-index: 1000;
+  right: 0;
+  top: 0;
+  width: 400px;
+  height: 100vh;
+  background: #1f1f23;
+  border-left: 2px solid #3b82f6;
+  box-shadow: -5px 0 30px rgba(0, 0, 0, 0.5);
+  animation: slideInRight 0.3s ease;
+}
+
+.trending-sidebar-right.active {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 
 .trending-main {
@@ -263,29 +289,63 @@
 
 /* Gain Colors */
 .gain-positive {
-  color: #10b981;
+  color: #10b981 !important;
+  font-weight: 600 !important;
 }
 
 .gain-negative {
-  color: #ef4444;
+  color: #ef4444 !important;
+  font-weight: 600 !important;
 }
 
 .gain-neutral {
-  color: #e4e4e7;
+  color: #e4e4e7 !important;
 }
 
 /* Confidence Colors */
 .confidence-high {
-  color: #10b981;
-  font-weight: 600;
+  color: #10b981 !important;
+  font-weight: 600 !important;
 }
 
 .confidence-medium {
-  color: #eab308;
+  color: #eab308 !important;
+  font-weight: 600 !important;
 }
 
 .confidence-low {
-  color: #ef4444;
+  color: #ef4444 !important;
+  font-weight: 600 !important;
+}
+
+/* Confidence Bar Graph - Vertical (like bar chart) */
+.confidence-bar-container {
+  width: 60px;
+  height: 40px;
+  background: #1a1a1f;
+  border-radius: 4px;
+  display: flex;
+  align-items: flex-end;
+  margin: 0 auto;
+}
+
+.confidence-bar {
+  width: 100% !important;
+  transition: height 0.5s ease;
+  border-radius: 4px 4px 0 0;
+}
+
+/* Ensure confidence colors apply to bars */
+.confidence-bar.confidence-high {
+  background: #10b981 !important;
+}
+
+.confidence-bar.confidence-medium {
+  background: #eab308 !important;
+}
+
+.confidence-bar.confidence-low {
+  background: #ef4444 !important;
 }
 
 /* Trade Details */
@@ -591,4 +651,27 @@
   color: #9ca3af;
   padding: 40px;
   font-size: 1.1em;
+}
+
+/* Status Badge Styles */
+.status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.status-open {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10b981;
+  border: 1px solid #10b981;
+}
+
+.status-closed {
+  background: rgba(107, 114, 128, 0.2);
+  color: #9ca3af;
+  border: 1px solid #6b7280;
 }

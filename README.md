@@ -1,45 +1,65 @@
 # Trading Dashboard
 
-A comprehensive trading dashboard for analyzing premarket stock movers, viewing historical scans, tracking live prices, and accessing market news.
+A real-time trading dashboard for monitoring WSB trades, premarket scanners, and live option pricing. Built with React, Node.js, and Schwab API integration.
 
 ## Features
 
-- **Premarket Scanner Dashboard**: View top movers across multiple categories (Small Cap Gappers, High Volume Movers, etc.)
-- **Historical Scan Support**: Load and analyze historical scan data with accurate OHLC prices
-- **Live Price Updates**: Auto-refreshing current prices for today's scans
-- **News Integration**: Polygon API integration for historical news articles
-- **Interactive Charts**: Intraday candlestick charts powered by D3.js
-- **Price Tracking**: Three-column price display (OPEN, CLOSE, LAST) with accurate percentage calculations
-- **Schwab API Integration**: Automatic token refresh for seamless data fetching
+- **📊 Trending Dashboard**: Track Reddit/WSB trades with live P&L calculations
+- **🔴 Live Option Pricing**: Real-time option prices fetched from Schwab API
+- **📈 Stock Price Updates**: Automatic price updates for share positions
+- **📰 News Integration**: Multi-source news aggregation
+- **⚡ Auto-Refresh**: Background updates every 60 seconds without disrupting view
+- **🎯 Trade Tracking**: Monitor OPEN and CLOSED positions with detailed analytics
 
-## Setup
+## Quick Start
 
-### Prerequisites
-- Node.js 14+
-- Python 3.8+
-- Schwab API credentials
-- Polygon API key (optional, for news)
-
-### Installation
-
-1. Clone the repository
-2. Install server dependencies: `npm install`
-3. Install client dependencies: `cd client && npm install && cd ..`
-4. Create a `.env` file with your API credentials
-5. Install Python dependencies: `pip install requests python-dotenv`
-
-### Running Locally
-
+### 1. Install Dependencies
 ```bash
-# Start the server
-node server.js
-
-# Start the React client (in another terminal)
-cd client && npm start
+npm install
+cd client && npm install && cd ..
 ```
 
-Dashboard available at `http://localhost:3000`
+### 2. Configure Schwab API
+Create `schwab.json`:
+```json
+{
+  "api_key": "YOUR_API_KEY",
+  "api_secret": "YOUR_API_SECRET"
+}
+```
 
-## License
+### 3. Authenticate
+```bash
+python3 authenticate_schwab.py
+```
 
-MIT
+### 4. Setup Trade Data
+```bash
+cp data/wsb_live_trades.template.json data/wsb_live_trades.json
+# Edit wsb_live_trades.json with your trades
+```
+
+### 5. Run
+```bash
+cd client && npm run build && cd ..
+node server.js
+```
+
+Dashboard: **http://localhost:3001**
+
+## How It Works
+
+- **Options**: Fetches live prices from Schwab option chains using symbol + strike + expiry
+- **Shares**: Fetches current stock quotes
+- **Auto-refresh**: Updates every 60s in background without clearing screen
+- **Token Management**: Automatic refresh for 7 days (schwab-py)
+
+## Documentation
+
+See full documentation for:
+- API endpoints
+- Data format
+- Configuration options
+- Troubleshooting
+
+Built with ❤️ for traders

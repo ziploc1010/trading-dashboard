@@ -120,6 +120,11 @@ app.post('/api/news/batch', async (req, res) => {
 // Get all available scans
 app.get('/api/scans', async (req, res) => {
     try {
+        // Prevent caching so refreshes always get latest scans
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        res.set('Pragma', 'no-cache');
+        res.set('Expires', '0');
+
         const dataDir = path.join(__dirname, 'data');
         await fs.mkdir(dataDir, { recursive: true });
 
@@ -167,6 +172,91 @@ app.get('/api/scans/:id', async (req, res) => {
     }
 });
 
+// Update scan data with fetched prices
+app.post('/api/scans/:id/update-prices', async (req, res) => {
+    try {
+        const { stocks } = req.body;
+        const filePath = path.join(__dirname, 'data', `${req.params.id}.json`);
+
+        // Read existing data
+        const content = await fs.readFile(filePath, 'utf8');
+        const data = JSON.parse(content);
+
+        // Update prices for matching stocks
+        if (data.top_movers) {
+            Object.keys(data.top_movers).forEach(category => {
+                data.top_movers[category] = data.top_movers[category].map(stock => {
+                    const updatedStock = stocks.find(s => s.symbol === stock.symbol);
+                    if (updatedStock) {
+                        return {
+                            ...stock,
+                            open_price: updatedStock.open_price || stock.open_price,
+                            close_price: updatedStock.close_price || stock.close_price
+                        };
+                    }
+                    return stock;
+                });
+            });
+        }
+
+        // Write back to file
+        await fs.writeFile(filePath, JSON.stringify(data, null, 2));
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Error updating scan prices:', error);
+        res.status(500).json({ error: 'Failed to update prices' });
+    }
+});
+
+// Save prices to scan file (used by PreMarketDashboard)
+app.post('/api/save-scan-prices', async (req, res) => {
+    try {
+        const { scanFile, priceUpdates } = req.body;
+        console.log('💾 save-scan-prices called - scanFile:', scanFile, 'priceUpdates:', Object.keys(priceUpdates || {}).length);
+
+        if (!scanFile) {
+            return res.status(400).json({ error: 'scanFile required' });
+        }
+
+        const filePath = path.join(__dirname, 'data', `${scanFile}.json`);
+        console.log('💾 File path:', filePath);
+
+        // Read existing data
+        const content = await fs.readFile(filePath, 'utf8');
+        const data = JSON.parse(content);
+
+        // Update prices for matching stocks across all categories
+        if (data.top_movers && priceUpdates) {
+            Object.keys(data.top_movers).forEach(category => {
+                data.top_movers[category] = data.top_movers[category].map(stock => {
+                    const prices = priceUpdates[stock.symbol];
+                    if (prices) {
+                        console.log(`💾 Updating ${stock.symbol}: open=${prices.open_price}, close=${prices.close_price}`);
+                        return {
+                            ...stock,
+                            open_price: prices.open_price || stock.open_price,
+                            close_price: prices.close_price || stock.close_price,
+                            high_price: prices.high_price || stock.high_price,
+                            low_price: prices.low_price || stock.low_price
+                        };
+                    }
+                    return stock;
+                });
+            });
+        }
+
+        // Write back to file
+        await fs.writeFile(filePath, JSON.stringify(data, null, 2));
+        console.log('💾 Successfully saved prices to', filePath);
+
+        res.json({ success: true, message: 'Prices saved successfully' });
+    } catch (error) {
+        console.error('💾 Error saving scan prices:', error);
+        res.status(500).json({ error: 'Failed to save prices', details: error.message });
+    }
+});
+
 // Upload new scan results
 app.post('/api/upload', upload.single('scanFile'), async (req, res) => {
     try {
@@ -198,78 +288,138 @@ app.post('/api/upload', upload.single('scanFile'), async (req, res) => {
     }
 });
 
-// Get news for a specific symbol
+// Get historical open/close prices for a specific date
+app.get('/api/historical-prices', async (req, res) => {
+    try {
+        const { symbol, date } = req.query;
+
+        if (!symbol || !date) {
+            return res.status(400).json({ error: 'Symbol and date parameters required' });
+        }
+
+        const SCHWAB_ACCESS_TOKEN = process.env.SCHWAB_ACCESS_TOKEN;
+        if (!SCHWAB_ACCESS_TOKEN) {
+            return res.status(500).json({ error: 'Schwab API not configured' });
+        }
+
+        // Get intraday data for that specific date
+        const historyUrl = `https://api.schwabapi.com/marketdata/v1/pricehistory`;
+        const params = new URLSearchParams({
+            symbol: symbol,
+            periodType: 'day',
+            period: '1',
+            frequencyType: 'minute',
+            frequency: '1'
+        });
+
+        const response = await axios.get(`${historyUrl}?${params}`, {
+            headers: {
+                'Authorization': `Bearer ${SCHWAB_ACCESS_TOKEN}`,
+                'Accept': 'application/json'
+            },
+            timeout: 10000
+        });
+
+        if (response.data && response.data.candles && response.data.candles.length > 0) {
+            const candles = response.data.candles;
+
+            // First candle = open, last candle = close (or current if market still open)
+            const openPrice = candles[0].open;
+            const closePrice = candles[candles.length - 1].close;
+
+            res.json({
+                symbol: symbol,
+                date: date,
+                open: openPrice,
+                close: closePrice
+            });
+        } else {
+            res.status(404).json({ error: 'No price data found' });
+        }
+
+    } catch (error) {
+        console.error('Failed to fetch historical prices:', error.message);
+        res.status(500).json({ error: 'Failed to fetch historical prices' });
+    }
+});
+
+// Get news for a specific symbol (using multi-source aggregator)
 app.get('/api/news/:symbol', async (req, res) => {
     try {
         const { symbol } = req.params;
-        const FINNHUB_API_KEY = process.env.FINNHUB_API_KEY;
 
-        if (!FINNHUB_API_KEY) {
-            return res.status(500).json({ error: 'Finnhub API key not configured' });
-        }
+        console.log(`📰 News request - Symbol: ${symbol}`);
 
-        // Check cache first
-        const cacheKey = `news_${symbol}`;
-        const cached = newsCache.get(cacheKey);
-        if (cached && (Date.now() - cached.timestamp < CACHE_DURATION)) {
-            return res.json(cached.data);
-        }
+        // Use Python news aggregator for multi-source news with deduplication
+        const pythonScript = path.join(__dirname, '..', 'news_aggregator.py');
+        const pythonProcess = spawn('python3', [pythonScript, symbol, '7']);
 
-        // Get company news from Finnhub
-        const today = new Date();
-        const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-        const fromDate = weekAgo.toISOString().split('T')[0];
-        const toDate = today.toISOString().split('T')[0];
+        let output = '';
+        let errorOutput = '';
 
-        const newsUrl = `https://finnhub.io/api/v1/company-news?symbol=${symbol}&from=${fromDate}&to=${toDate}&token=${FINNHUB_API_KEY}`;
-
-        const newsResponse = await axios.get(newsUrl);
-        const news = newsResponse.data;
-
-        // Format and sort by datetime
-        const formattedNews = news.map(article => ({
-            headline: article.headline,
-            summary: article.summary,
-            source: article.source,
-            url: article.url,
-            datetime: new Date(article.datetime * 1000).toISOString(),
-        })).sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
-
-        // Get stock data if available
-        let stockData = null;
-        const dataDir = path.join(__dirname, 'data');
-        const files = await fs.readdir(dataDir);
-
-        // Look for the stock in recent scan files
-        for (const file of files.slice(0, 5)) { // Check last 5 scans
-            if (file.endsWith('.json')) {
-                const content = await fs.readFile(path.join(dataDir, file), 'utf8');
-                const scanData = JSON.parse(content);
-                if (scanData.top_movers) {
-                    for (const watchlist of Object.values(scanData.top_movers)) {
-                        const stock = watchlist.find(s => s.symbol === symbol);
-                        if (stock) {
-                            stockData = stock;
-                            break;
-                        }
-                    }
-                }
-                if (stockData) break;
-            }
-        }
-
-        const responseData = {
-            news: formattedNews.slice(0, 20), // Limit to 20 articles
-            stockData: stockData
-        };
-
-        // Cache the result
-        newsCache.set(cacheKey, {
-            data: responseData,
-            timestamp: Date.now()
+        pythonProcess.stdout.on('data', (data) => {
+            output += data.toString();
         });
 
-        res.json(responseData);
+        pythonProcess.stderr.on('data', (data) => {
+            errorOutput += data.toString();
+        });
+
+        pythonProcess.on('close', async (code) => {
+            if (code !== 0) {
+                console.error('News aggregator error:', errorOutput);
+                return res.status(500).json({ error: 'Failed to fetch news' });
+            }
+
+            try {
+                // Parse the JSON output from the aggregator
+                const lines = output.trim().split('\n');
+                const jsonLine = lines[lines.length - 1]; // Last line should be JSON
+                const newsResult = JSON.parse(jsonLine);
+
+                // Get stock data if available
+                let stockData = null;
+                const dataDir = path.join(__dirname, 'data');
+                const files = await fs.readdir(dataDir);
+
+                // Look for the stock in recent scan files
+                for (const file of files.slice(0, 5)) { // Check last 5 scans
+                    if (file.endsWith('.json')) {
+                        const content = await fs.readFile(path.join(dataDir, file), 'utf8');
+                        const scanData = JSON.parse(content);
+                        if (scanData.top_movers) {
+                            for (const watchlist of Object.values(scanData.top_movers)) {
+                                const stock = watchlist.find(s => s.symbol === symbol);
+                                if (stock) {
+                                    stockData = stock;
+                                    break;
+                                }
+                            }
+                        }
+                        if (stockData) break;
+                    }
+                }
+
+                const responseData = {
+                    news: newsResult.articles.slice(0, 30), // Return up to 30 articles
+                    stockData: stockData,
+                    total: newsResult.total,
+                    from_cache: newsResult.from_cache,
+                    sources: newsResult.sources
+                };
+
+                console.log(`📰 Found ${newsResult.total} articles (cache: ${newsResult.from_cache})`);
+                if (newsResult.sources) {
+                    console.log(`   Sources: Finnhub: ${newsResult.sources.finnhub}, Polygon: ${newsResult.sources.polygon}, Yahoo: ${newsResult.sources.yahoo}`);
+                }
+
+                res.json(responseData);
+            } catch (error) {
+                console.error('Failed to parse news aggregator output:', error);
+                console.error('Output:', output);
+                res.status(500).json({ error: 'Failed to parse news results' });
+            }
+        });
     } catch (error) {
         console.error('Error fetching news:', error.message);
         res.status(500).json({ error: 'Failed to fetch news' });
@@ -394,11 +544,17 @@ app.get('/api/polygon-news/:symbol', async (req, res) => {
         }));
 
         // Filter to only show articles on or before scan date
-        const filteredArticles = scanDate
-            ? articles.filter(article => new Date(article.datetime) <= new Date(scanDate))
-            : articles;
+        // BUT: if scanDate is today, show all articles (no filtering)
+        const today = new Date();
+        const todayStr = today.toISOString().split('T')[0];
+        const isToday = scanDate === todayStr;
 
-        console.log(`📰 Found ${articles.length} total articles, ${filteredArticles.length} after date filtering`);
+        // Only filter for historical dates (not today)
+        const filteredArticles = isToday
+            ? articles  // Show all articles for today's scans
+            : articles.filter(article => new Date(article.datetime) <= new Date(scanDate + 'T23:59:59'));
+
+        console.log(`📰 Found ${articles.length} total articles, ${filteredArticles.length} after date filtering (scanDate: ${scanDate}, isToday: ${isToday})`);
 
         const responseData = {
             articles: filteredArticles,
@@ -423,10 +579,14 @@ app.get('/api/polygon-news/:symbol', async (req, res) => {
 app.get('/api/chart/:symbol', async (req, res) => {
     try {
         const { symbol } = req.params;
+        const { date } = req.query;  // Optional date parameter (YYYY-MM-DD)
+
+        console.log(`📊 Chart request - Symbol: ${symbol}, Date: ${date || 'current'}`);
 
         // Call Python script to fetch Schwab data
         const pythonScript = path.join(__dirname, '..', 'fetch_intraday_chart.py');
-        const pythonProcess = spawn('python3', [pythonScript, symbol]);
+        const args = date ? [pythonScript, symbol, date] : [pythonScript, symbol];
+        const pythonProcess = spawn('python3', args);
 
         let dataString = '';
         let errorString = '';
@@ -447,6 +607,7 @@ app.get('/api/chart/:symbol', async (req, res) => {
 
             try {
                 const chartData = JSON.parse(dataString);
+                console.log(`📊 Chart data returned: ${chartData.candles?.length || 0} candles`);
                 res.json(chartData);
             } catch (error) {
                 console.error('Failed to parse chart data:', error);
@@ -593,15 +754,69 @@ app.post('/api/open-prices/:date', async (req, res) => {
 
             try {
                 const openPrices = JSON.parse(output);
+                console.log(`📊 Python returned ${Object.keys(openPrices).length} prices`);
+                console.log(`📊 Sample price data:`, openPrices[Object.keys(openPrices)[0]]);
                 res.json(openPrices);
             } catch (error) {
                 console.error('Failed to parse historical open prices:', error);
+                console.error('Python output:', output);
                 res.status(500).json({ error: 'Failed to parse historical open prices' });
             }
         });
     } catch (error) {
         console.error('Error fetching historical open prices:', error);
         res.status(500).json({ error: 'Failed to fetch historical open prices' });
+    }
+});
+
+// Endpoint to save updated prices to scan file
+app.post('/api/save-scan-prices', async (req, res) => {
+    try {
+        const { scanFile, priceUpdates } = req.body;
+
+        console.log(`💾 Save prices request - File: ${scanFile}, Updates: ${Object.keys(priceUpdates || {}).length}`);
+
+        if (!scanFile || !priceUpdates) {
+            return res.status(400).json({ error: 'Missing scanFile or priceUpdates' });
+        }
+
+        // Read the scan file
+        const scanPath = path.join(__dirname, '..', scanFile);
+
+        if (!fs.existsSync(scanPath)) {
+            console.error(`❌ Scan file not found: ${scanPath}`);
+            return res.status(404).json({ error: 'Scan file not found' });
+        }
+
+        const scanData = JSON.parse(fs.readFileSync(scanPath, 'utf8'));
+
+        // Update prices in all watchlists
+        let updatedCount = 0;
+        const watchlists = scanData.top_movers || scanData.watchlists || {};
+
+        for (const [category, stocks] of Object.entries(watchlists)) {
+            for (let i = 0; i < stocks.length; i++) {
+                const stock = stocks[i];
+                const priceUpdate = priceUpdates[stock.symbol];
+
+                if (priceUpdate) {
+                    if (priceUpdate.open_price !== undefined) stock.open_price = priceUpdate.open_price;
+                    if (priceUpdate.close_price !== undefined) stock.close_price = priceUpdate.close_price;
+                    if (priceUpdate.high_price !== undefined) stock.high_price = priceUpdate.high_price;
+                    if (priceUpdate.low_price !== undefined) stock.low_price = priceUpdate.low_price;
+                    updatedCount++;
+                }
+            }
+        }
+
+        // Write back to file
+        fs.writeFileSync(scanPath, JSON.stringify(scanData, null, 2));
+
+        console.log(`✅ Updated ${updatedCount} stocks in ${scanFile}`);
+        res.json({ success: true, updated: updatedCount });
+    } catch (error) {
+        console.error('Error saving scan prices:', error);
+        res.status(500).json({ error: 'Failed to save prices' });
     }
 });
 
@@ -638,6 +853,160 @@ app.get('/api/latest', async (req, res) => {
     } catch (error) {
         console.error('Error fetching latest scan:', error);
         res.status(500).json({ error: 'Failed to fetch latest scan' });
+    }
+});
+
+// API endpoint to fetch WSB live portfolio (tracked trades with P&L)
+app.get('/api/wsb-portfolio', async (req, res) => {
+    try {
+        const portfolioFile = path.join(__dirname, 'data', 'wsb_live_trades.json');
+
+        if (require('fs').existsSync(portfolioFile)) {
+            const content = await fs.readFile(portfolioFile, 'utf8');
+            const portfolio = JSON.parse(content);
+
+            // Transform to match dashboard format
+            const trades = portfolio.map((trade, i) => ({
+                id: `wsb_${i}_${trade.symbol}`,
+                symbol: trade.symbol,
+                strategy: trade.strategy,
+                post_date: trade.timestamp || trade.entry_date || new Date().toISOString(),
+                buy_date: trade.entry_date || trade.timestamp,
+                sell_date: trade.exit_date || null,  // Map exit_date to sell_date for frontend
+                entry_price: trade.entry_price || 0,
+                current_price: trade.current_price || 0,
+                percent_gain: trade.status === 'CLOSED' ? trade.realized_pnl : trade.pnl_pct,
+                confidence_score: trade.confidence || 0,
+                source: 'Reddit/WSB',
+                mentions: trade.post_score || 0,
+                sentiment: trade.rationale || '',
+                pattern: trade.patterns || '',
+                status: trade.status || 'OPEN',
+                strike: trade.strike,
+                days_held: trade.days_held,
+                realized_pnl: trade.realized_pnl,
+                entry_date: trade.entry_date,
+                exit_date: trade.exit_date,
+                expiry: trade.expiry
+            }));
+
+            console.log(`Loaded ${trades.length} trades from WSB portfolio`);
+
+            // Fetch live prices for OPEN positions
+            const openTrades = trades.filter(t => t.status === 'OPEN');
+            if (openTrades.length > 0) {
+                // Separate stock and options positions
+                const shareTrades = openTrades.filter(t => t.strategy && t.strategy.includes('SHARES'));
+                const optionTrades = openTrades.filter(t => t.strategy && (t.strategy.includes('CALL') || t.strategy.includes('PUT')));
+
+                // Fetch stock prices
+                if (shareTrades.length > 0) {
+                    const symbols = shareTrades.map(t => t.symbol);
+                    console.log(`📊 Fetching stock prices for ${symbols.length} share positions: ${symbols.join(', ')}`);
+
+                    try {
+                        const pythonScript = path.join(__dirname, '..', 'fetch_current_prices.py');
+                        const { spawn } = require('child_process');
+                        const pythonProcess = spawn('python3', [pythonScript, JSON.stringify(symbols)]);
+
+                        let priceOutput = '';
+                        pythonProcess.stdout.on('data', (data) => {
+                            priceOutput += data.toString();
+                        });
+
+                        await new Promise((resolve) => {
+                            pythonProcess.on('close', (code) => {
+                                if (code === 0 && priceOutput) {
+                                    try {
+                                        const prices = JSON.parse(priceOutput);
+                                        trades.forEach(trade => {
+                                            if (trade.status === 'OPEN' && trade.strategy && trade.strategy.includes('SHARES') && prices[trade.symbol]) {
+                                                const priceData = prices[trade.symbol];
+                                                trade.current_price = priceData.last_price || priceData.close || trade.current_price;
+                                                if (trade.entry_price > 0) {
+                                                    trade.percent_gain = parseFloat(((trade.current_price - trade.entry_price) / trade.entry_price * 100).toFixed(2));
+                                                }
+                                            }
+                                        });
+                                        console.log('✅ Updated stock prices for share positions');
+                                    } catch (e) {
+                                        console.log('⚠️ Failed to parse stock prices:', e.message);
+                                    }
+                                }
+                                resolve();
+                            });
+                        });
+                    } catch (priceError) {
+                        console.log('⚠️ Could not fetch stock prices:', priceError.message);
+                    }
+                }
+
+                // Fetch option prices
+                if (optionTrades.length > 0) {
+                    const options = optionTrades.map(t => ({
+                        symbol: t.symbol,
+                        strike: t.strike,
+                        expiry: t.expiry,
+                        type: t.strategy.includes('PUT') ? 'PUT' : 'CALL'
+                    }));
+
+                    console.log(`📈 Fetching option prices for ${options.length} option positions`);
+
+                    try {
+                        const pythonScript = path.join(__dirname, '..', 'fetch_option_prices.py');
+                        const { spawn } = require('child_process');
+                        const pythonProcess = spawn('python3', [pythonScript, JSON.stringify(options)]);
+
+                        let priceOutput = '';
+                        pythonProcess.stdout.on('data', (data) => {
+                            priceOutput += data.toString();
+                        });
+
+                        await new Promise((resolve) => {
+                            pythonProcess.on('close', (code) => {
+                                if (code === 0 && priceOutput) {
+                                    try {
+                                        // Extract JSON from last line (script outputs logs before JSON)
+                                        const lines = priceOutput.trim().split('\n');
+                                        const jsonLine = lines[lines.length - 1];
+                                        const optionPrices = JSON.parse(jsonLine);
+                                        trades.forEach(trade => {
+                                            if (trade.status === 'OPEN' && trade.strategy && (trade.strategy.includes('CALL') || trade.strategy.includes('PUT'))) {
+                                                const optType = trade.strategy.includes('PUT') ? 'PUT' : 'CALL';
+                                                const key = `${trade.symbol}_${trade.strike}_${trade.expiry}_${optType}`;
+
+                                                if (optionPrices[key]) {
+                                                    const optData = optionPrices[key];
+                                                    // Use mark (mid of bid/ask) or last price
+                                                    trade.current_price = optData.mark || optData.last || trade.current_price;
+                                                    if (trade.entry_price > 0) {
+                                                        trade.percent_gain = parseFloat(((trade.current_price - trade.entry_price) / trade.entry_price * 100).toFixed(2));
+                                                    }
+                                                }
+                                            }
+                                        });
+                                        console.log('✅ Updated option prices for option positions');
+                                    } catch (e) {
+                                        console.log('⚠️ Failed to parse option prices:', e.message);
+                                    }
+                                }
+                                resolve();
+                            });
+                        });
+                    } catch (priceError) {
+                        console.log('⚠️ Could not fetch option prices:', priceError.message);
+                    }
+                }
+            }
+
+            return res.json(trades);
+        } else {
+            console.log('WSB portfolio file not found');
+            return res.json([]);
+        }
+    } catch (error) {
+        console.error('Error fetching WSB portfolio:', error);
+        res.status(500).json({ error: 'Failed to fetch portfolio' });
     }
 });
 

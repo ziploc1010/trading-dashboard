@@ -18,6 +18,8 @@ const PreMarketDashboard = () => {
   const [selectedNews, setSelectedNews] = useState(null);
   const [loadingNews, setLoadingNews] = useState(false);
   const [selectedChart, setSelectedChart] = useState(null);
+  const [panelOrder, setPanelOrder] = useState([]); // Track order of panels: ['news', 'chart']
+  const [chartModal, setChartModal] = useState(null); // For full-screen chart popup
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [refreshInterval] = useState(60);
   const [filters, setFilters] = useState({
@@ -261,16 +263,17 @@ const PreMarketDashboard = () => {
     const now = new Date();
     const scanTime = currentData?.timestamp ? new Date(currentData.timestamp) : now;
 
-    // Convert to EST (UTC-5)
-    const estOffset = -5;
-    const nowEST = new Date(now.getTime() + (now.getTimezoneOffset() + estOffset * 60) * 60000);
-    const scanEST = new Date(scanTime.getTime() + (scanTime.getTimezoneOffset() + estOffset * 60) * 60000);
+    // Get dates as YYYY-MM-DD strings for reliable comparison
+    const todayStr = now.toISOString().split('T')[0];
+    const scanDateStr = scanTime.toISOString().split('T')[0];
+    const isToday = todayStr === scanDateStr;
 
-    const currentHour = nowEST.getHours();
-    const currentMinute = nowEST.getMinutes();
+    // Get current time in Eastern Time (account for DST)
+    const nowET = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    const currentHour = nowET.getHours();
+    const currentMinute = nowET.getMinutes();
 
-    // Check if scan is from today
-    const isToday = nowEST.toDateString() === scanEST.toDateString();
+    console.log(`🕐 Date check: today=${todayStr}, scan=${scanDateStr}, isToday=${isToday}, currentET=${nowET.toLocaleString()}, hour=${currentHour}:${currentMinute}`);
 
     // Market hours: 4am-8pm EST (pre-market 4am-9:30am, regular 9:30am-4pm, after-hours 4pm-8pm)
     const isMarketHours = currentHour >= 4 && currentHour < 20;
@@ -569,9 +572,9 @@ const PreMarketDashboard = () => {
       return;
     }
 
-    // Get stocks from the current active tab only (limit to top 15 for faster API response)
+    // Get stocks from the current active tab only (fetch all stocks, no limit)
     const currentTabStocks = scanData.top_movers[activeTab] || [];
-    const allStocks = Array.isArray(currentTabStocks) ? currentTabStocks.slice(0, 15) : [];
+    const allStocks = Array.isArray(currentTabStocks) ? currentTabStocks : [];
 
     if (allStocks.length === 0) {
       console.log('💰 No stocks found in current tab:', activeTab);
@@ -653,6 +656,7 @@ const PreMarketDashboard = () => {
 
       const openPrices = response.data;
       console.log('💰 Got open prices response:', Object.keys(openPrices).length, 'symbols');
+      console.log('💰 First symbol data:', openPrices[Object.keys(openPrices)[0]]);
 
       // Update cache and current data
       const newCacheEntries = {};
@@ -662,6 +666,7 @@ const PreMarketDashboard = () => {
       if (updatedData.top_movers[activeTab]) {
         updatedData.top_movers[activeTab] = updatedData.top_movers[activeTab].map(stock => {
           const priceData = openPrices[stock.symbol];
+          console.log(`💰 Processing ${stock.symbol} - priceData:`, priceData);
           if (priceData && priceData.open_price) {
             const cacheKey = `${stock.symbol}_${scanDate}`;
             newCacheEntries[cacheKey] = {
@@ -696,6 +701,28 @@ const PreMarketDashboard = () => {
       // Update current data
       setCurrentData(updatedData);
       console.log('💰 Successfully updated', Object.keys(newCacheEntries).length, 'open prices');
+
+      // Save prices to scan file for persistence
+      try {
+        // Convert cache format (symbol_date) to symbol-only format for backend
+        const priceUpdatesBySymbol = {};
+        Object.entries(newCacheEntries).forEach(([cacheKey, prices]) => {
+          const symbol = cacheKey.split('_')[0];
+          priceUpdatesBySymbol[symbol] = prices;
+        });
+
+        console.log('💾 Attempting to save prices - scanFile:', scanId);
+        console.log('💾 Price updates:', priceUpdatesBySymbol);
+
+        const saveResponse = await axios.post(`${API_URL}/api/save-scan-prices`, {
+          scanFile: scanId,
+          priceUpdates: priceUpdatesBySymbol
+        });
+        console.log('💾 Save response:', saveResponse.data);
+      } catch (saveError) {
+        console.error('💾 Failed to save prices to file:', saveError);
+        console.error('💾 Error details:', saveError.response?.data);
+      }
     } catch (error) {
       console.error('💰 Failed to fetch open prices:', error);
       // Add specific error handling for rate limits
@@ -753,6 +780,15 @@ const PreMarketDashboard = () => {
       clearInterval(intervalId);
     };
   }, [selectedScan, activeTab]);  // Only re-run when scan or tab changes, NOT when currentData changes
+
+  // Fetch open prices when tab changes (only if stocks in that tab don't have open_price yet)
+  useEffect(() => {
+    console.log('🔄 Tab changed to:', activeTab);
+    if (currentData && selectedScan) {
+      console.log('🔄 Calling fetchOpenPricesForScan for tab:', activeTab);
+      fetchOpenPricesForScan(currentData, selectedScan);
+    }
+  }, [activeTab]);  // Re-run when activeTab changes
 
   // Helper function to determine if market is closed
   const isMarketClosed = () => {
@@ -838,6 +874,15 @@ const PreMarketDashboard = () => {
 
   const handleNewsClick = async (stock) => {
     try {
+      // Add news to panel order at the TOP (most recent = top)
+      setPanelOrder(prev => {
+        if (!prev.includes('news')) {
+          return ['news', ...prev]; // Add to beginning
+        }
+        // If already present, move it to top
+        return ['news', ...prev.filter(p => p !== 'news')];
+      });
+
       // Get scan date for filtering
       const scanDate = currentData?.timestamp ? currentData.timestamp.split('T')[0] : null;
 
@@ -861,13 +906,10 @@ const PreMarketDashboard = () => {
         console.error('Error reading saved news from localStorage:', e);
       }
 
-      // Fetch new articles from Polygon API
-      const response = await axios.get(`${API_URL}/api/polygon-news/${stock.symbol}`, {
-        params: { scanDate }
-      });
-
-      const newArticles = response.data.articles || [];
-      console.log(`📰 Fetched ${newArticles.length} articles from Polygon for ${stock.symbol}`);
+      // Fetch new articles from Finnhub API (same as scan creation)
+      const finnhubResponse = await axios.get(`${API_URL}/api/news/${stock.symbol}`);
+      let newArticles = finnhubResponse.data.news || [];
+      console.log(`📰 Fetched ${newArticles.length} articles from Finnhub for ${stock.symbol}`);
 
       // Deduplicate: merge new articles with saved articles
       // Use URL as unique key
@@ -920,6 +962,15 @@ const PreMarketDashboard = () => {
   const handlePriceClick = async (e, stock) => {
     e.stopPropagation();
 
+    // Add chart to panel order at the TOP (most recent = top)
+    setPanelOrder(prev => {
+      if (!prev.includes('chart')) {
+        return ['chart', ...prev]; // Add to beginning
+      }
+      // If already present, move it to top
+      return ['chart', ...prev.filter(p => p !== 'chart')];
+    });
+
     // Show loading state
     setSelectedChart({
       symbol: stock.symbol,
@@ -928,8 +979,19 @@ const PreMarketDashboard = () => {
     });
 
     try {
+      // Determine scan date for chart request
+      const now = new Date();
+      const scanTime = currentData?.timestamp ? new Date(currentData.timestamp) : now;
+      const scanDateStr = scanTime.toISOString().split('T')[0];
+      const todayStr = now.toISOString().split('T')[0];
+
+      // Pass date parameter if viewing historical scan, omit for current day
+      const dateParam = scanDateStr !== todayStr ? `?date=${scanDateStr}` : '';
+
+      console.log(`📊 Fetching chart for ${stock.symbol} - scan date: ${scanDateStr}, is today: ${scanDateStr === todayStr}`);
+
       // Fetch real chart data from Schwab API
-      const response = await axios.get(`${API_URL}/api/chart/${stock.symbol}`);
+      const response = await axios.get(`${API_URL}/api/chart/${stock.symbol}${dateParam}`);
       const chartData = response.data;
 
       if (chartData.error) {
@@ -1586,64 +1648,94 @@ const PreMarketDashboard = () => {
           </div>
         </div>
 
-        {/* Right Sidebar - News */}
-        <div className="premarket-sidebar-right">
-          <div className="panel">
-            <div className="panel-header">
-              <h3>{selectedNews?.symbol ? `${selectedNews.symbol} News` : 'News'}</h3>
-              {selectedNews && (
-                <button className="close-news" onClick={() => setSelectedNews(null)}>×</button>
-              )}
-            </div>
-            <div className="panel-content news-section">
-              {!selectedNews ? (
-                <div className="no-selection">
-                  Click on a stock with news to view articles
-                </div>
-              ) : selectedNews.loading ? (
-                <div className="news-loading">
-                  <div className="spinner"></div>
-                  <p>Loading news...</p>
-                </div>
-              ) : selectedNews.error ? (
-                <div className="news-error">{selectedNews.error}</div>
-              ) : selectedNews.articles?.length > 0 ? (
-                <div className="news-list-sidebar">
-                  {selectedNews.articles.map((article, index) => (
-                    <div
-                      key={index}
-                      className="news-item-sidebar"
-                      onClick={() => window.open(article.url, '_blank')}
-                    >
-                      <div className="news-header">
-                        <span className="news-source">{article.source}</span>
-                        <span className="news-time">
-                          {new Date(article.datetime).toLocaleDateString()}
-                        </span>
-                      </div>
-                      <h4 className="news-headline">{article.headline}</h4>
-                      <p className="news-summary">{article.summary}</p>
+        {/* Right Sidebar - News and Charts (only show if panels exist) */}
+        {(selectedNews || selectedChart) && (
+          <div className="premarket-sidebar-right">
+            {/* Render panels in order of clicks */}
+            {panelOrder.map(panelType => {
+              if (panelType === 'news' && selectedNews) {
+                return (
+                  <div className="panel" key="news">
+                    <div className="panel-header">
+                      <h3>{selectedNews.symbol} News</h3>
+                      <button
+                        className="close-news"
+                        onClick={() => {
+                          setSelectedNews(null);
+                          setPanelOrder(prev => prev.filter(p => p !== 'news'));
+                        }}
+                      >
+                        ×
+                      </button>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="no-news">No recent news available for {selectedNews.symbol}</div>
-              )}
-            </div>
-          </div>
+                    <div className="panel-content news-section">
+                      {selectedNews.loading ? (
+                        <div className="news-loading">
+                          <div className="spinner"></div>
+                          <p>Loading news...</p>
+                        </div>
+                      ) : selectedNews.error ? (
+                        <div className="news-error">{selectedNews.error}</div>
+                      ) : selectedNews.articles?.length > 0 ? (
+                        <div className="news-list-sidebar">
+                          {selectedNews.articles.map((article, index) => (
+                            <div
+                              key={index}
+                              className="news-item-sidebar"
+                              onClick={() => window.open(article.url, '_blank')}
+                            >
+                              <div className="news-header">
+                                <span className="news-source">{article.source}</span>
+                                <span className="news-time">
+                                  {new Date(article.datetime).toLocaleDateString()}
+                                </span>
+                              </div>
+                              <h4 className="news-headline">{article.headline}</h4>
+                              <p className="news-summary">{article.summary}</p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="no-news">No recent news available for {selectedNews.symbol}</div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
 
-          {/* Intraday Chart */}
-          {selectedChart && (
-            <div className="panel">
-              <div className="panel-header">
-                <h3>{selectedChart.symbol} Intraday Chart</h3>
-                <button className="close-panel" onClick={() => setSelectedChart(null)}>×</button>
-              </div>
-              <div className="panel-content">
-                <D3CandlestickChart chartData={selectedChart} />
-              </div>
-            </div>
-          )}
+              if (panelType === 'chart' && selectedChart) {
+                return (
+                  <div className="panel" key="chart">
+                    <div className="panel-header">
+                      <h3>{selectedChart.symbol} Intraday Chart</h3>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button
+                          className="expand-chart-btn"
+                          onClick={() => setChartModal(selectedChart)}
+                          title="Expand chart"
+                        >
+                          ⛶
+                        </button>
+                        <button
+                          className="close-panel"
+                          onClick={() => {
+                            setSelectedChart(null);
+                            setPanelOrder(prev => prev.filter(p => p !== 'chart'));
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                    <div className="panel-content" onClick={() => setChartModal(selectedChart)} style={{ cursor: 'pointer' }}>
+                      <D3CandlestickChart chartData={selectedChart} />
+                    </div>
+                  </div>
+                );
+              }
+
+              return null;
+            })}
 
           {/* Stock Details */}
           {selectedStock && (
@@ -1717,7 +1809,8 @@ const PreMarketDashboard = () => {
               </div>
             </div>
           )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Status Bar */}
@@ -1735,6 +1828,23 @@ const PreMarketDashboard = () => {
           <span>{currentWatchlist.length} stocks</span>
         </div>
       </div>
+
+      {/* Chart Modal */}
+      {chartModal && (
+        <div className="chart-modal-overlay" onClick={() => setChartModal(null)}>
+          <div className="chart-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="chart-modal-header">
+              <h2>{chartModal.symbol} Intraday Chart</h2>
+              <button className="close-modal" onClick={() => setChartModal(null)}>
+                ×
+              </button>
+            </div>
+            <div className="chart-modal-content">
+              <D3CandlestickChart chartData={chartModal} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

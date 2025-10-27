@@ -1,111 +1,88 @@
 #!/usr/bin/env python3
 """
 Fetch current live prices for multiple symbols from Schwab API
+Uses .env file for credentials and automatically refreshes tokens when needed
 """
 
 import os
 import sys
 import json
-import requests
-import time
 from datetime import datetime
 from dotenv import load_dotenv
+from schwab.auth import easy_client
 
-# Load environment variables from .env file
+# Load environment variables
 load_dotenv()
 
-def refresh_token_if_needed():
-    """Check if token is expired and refresh if needed"""
-    import subprocess
+# Get credentials from .env
+API_KEY = os.getenv('SCHWAB_API_KEY')
+API_SECRET = os.getenv('SCHWAB_API_SECRET')
 
-    # Get access token from .env
-    access_token = os.getenv('SCHWAB_ACCESS_TOKEN')
+if not API_KEY or not API_SECRET:
+    print(json.dumps({'error': 'SCHWAB_API_KEY and SCHWAB_API_SECRET must be set in .env'}), file=sys.stderr)
+    sys.exit(1)
 
-    if not access_token:
-        print(json.dumps({'error': 'SCHWAB_ACCESS_TOKEN not found in .env. Run: python refresh_schwab_token.py'}), file=sys.stderr)
-        return None
+CALLBACK_URL = 'https://127.0.0.1:8182'
+# Use schwab_token.json in the same directory as this script
+script_dir = os.path.dirname(os.path.abspath(__file__))
+TOKEN_PATH = os.path.join(script_dir, 'schwab_token.json')
 
-    # Test if token works by making a simple API call
-    test_url = "https://api.schwabapi.com/marketdata/v1/quotes?symbols=SPY"
-    headers = {
-        'Authorization': f'Bearer {access_token}',
-        'Accept': 'application/json'
-    }
+# Global client instance (will auto-refresh token)
+_client = None
 
-    try:
-        response = requests.get(test_url, headers=headers, timeout=5)
-        if response.status_code == 401:
-            # Token expired, refresh it
-            print("Token expired, refreshing...", file=sys.stderr)
-            result = subprocess.run(['python3', 'refresh_schwab_token.py'],
-                                  capture_output=True, text=True, cwd=os.path.dirname(__file__))
-            if result.returncode == 0:
-                # Reload .env to get new token
-                load_dotenv(override=True)
-                access_token = os.getenv('SCHWAB_ACCESS_TOKEN')
-                print("Token refreshed successfully", file=sys.stderr)
-                return access_token
-            else:
-                print(f"Failed to refresh token: {result.stderr}", file=sys.stderr)
-                return None
-        else:
-            # Token is valid
-            return access_token
-    except Exception as e:
-        print(f"Error checking token: {e}", file=sys.stderr)
-        return access_token  # Return token anyway, let the main function handle errors
+def get_client():
+    """Get or create Schwab client with automatic token refresh"""
+    global _client
+    if _client is None:
+        _client = easy_client(
+            api_key=API_KEY,
+            app_secret=API_SECRET,
+            callback_url=CALLBACK_URL,
+            token_path=TOKEN_PATH
+        )
+    return _client
 
 def fetch_current_prices(symbols):
     """Fetch current live prices for multiple symbols from Schwab API"""
 
-    # Get access token and refresh if needed
-    access_token = refresh_token_if_needed()
-
-    if not access_token:
-        print(json.dumps({'error': 'SCHWAB_ACCESS_TOKEN not found in .env. Run: python refresh_schwab_token.py'}))
+    # Get client with automatic token refresh
+    try:
+        client = get_client()
+    except Exception as e:
+        print(json.dumps({'error': f'Failed to create Schwab client: {str(e)}'}))
         return
-
-    # Schwab API endpoint for quotes
-    url = "https://api.schwabapi.com/marketdata/v1/quotes"
-
-    headers = {
-        'Authorization': f'Bearer {access_token}',
-        'Accept': 'application/json'
-    }
 
     results = {}
 
-    # Process symbols individually or in small batches
-    # Schwab allows comma-separated symbols in the query parameter
-    batch_size = 50  # Process 50 symbols at a time
+    # Process symbols in batches of 50 to respect API limits
+    batch_size = 50
     for i in range(0, len(symbols), batch_size):
-        batch = symbols[i:i+batch_size]
-        try:
-            params = {
-                'symbols': ','.join(batch).upper()
-            }
+        batch = symbols[i:i + batch_size]
 
-            response = requests.get(url, headers=headers, params=params)
+        try:
+            # Use Schwab client's get_quotes method (which handles auth automatically)
+            response = client.get_quotes(batch)
 
             if response.status_code == 200:
                 data = response.json()
 
                 for symbol in batch:
-                    symbol_upper = symbol.upper()
-                    if symbol_upper in data:
-                        quote = data[symbol_upper].get('quote', {})
+                    # Schwab returns keys like 'SPY' or 'AAPL'
+                    quote_data = data.get(symbol, {}).get('quote', {})
+
+                    if quote_data:
                         results[symbol] = {
                             'symbol': symbol,
-                            'last_price': quote.get('lastPrice'),
-                            'bid': quote.get('bidPrice'),
-                            'ask': quote.get('askPrice'),
-                            'volume': quote.get('totalVolume'),
-                            'high': quote.get('highPrice'),
-                            'low': quote.get('lowPrice'),
-                            'open': quote.get('openPrice'),
-                            'close': quote.get('closePrice'),
-                            'change': quote.get('netChange'),
-                            'change_pct': quote.get('netPercentChangeInDouble'),
+                            'last_price': quote_data.get('lastPrice'),
+                            'bid': quote_data.get('bidPrice'),
+                            'ask': quote_data.get('askPrice'),
+                            'volume': quote_data.get('totalVolume'),
+                            'high': quote_data.get('highPrice'),
+                            'low': quote_data.get('lowPrice'),
+                            'open': quote_data.get('openPrice'),
+                            'close': quote_data.get('closePrice'),
+                            'change': quote_data.get('netChange'),
+                            'change_pct': quote_data.get('netPercentChangeInDouble'),
                             'timestamp': datetime.now().isoformat()
                         }
                     else:
@@ -131,6 +108,7 @@ def fetch_current_prices(symbols):
 
         # Add small delay between batches to respect rate limits
         if i + batch_size < len(symbols):
+            import time
             time.sleep(0.1)
 
     print(json.dumps(results))

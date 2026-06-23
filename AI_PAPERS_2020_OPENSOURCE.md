@@ -81,6 +81,66 @@ Kilcher**, and **Gabriel Mongaras**.
 
 ---
 
+## YouTube Explainer Coverage
+
+Verified coverage by the three channels you named. **Important caveat:** YouTube
+(and Class Central / channel pages) are egress-blocked in this research
+environment, so direct page fetches return 403. Every entry below rests on
+web-search snippet evidence — channel-attributed search results, Class Central
+"from <channel>" index pages, and the creators' own X/LinkedIn/Patreon posts —
+not on opening the video itself. Treat links as high-confidence-but-unclicked.
+
+### Yannic Kilcher — [@YannicKilcher](https://www.youtube.com/@YannicKilcher)
+His "Paper Explained" catalog is deepest in the 2020–2023 window. Verified:
+
+| Paper | Video | Link |
+|---|---|---|
+| Mamba | Mamba: Linear-Time Sequence Modeling (Paper Explained) | https://www.youtube.com/watch?v=9dSkvxS2EB0 |
+| RWKV | RWKV: Reinventing RNNs for the Transformer Era | https://www.youtube.com/watch?v=x8pW19wKfXQ |
+| RetNet | Retentive Network: A Successor to Transformer | https://www.youtube.com/watch?v=ec56a8wmfRk |
+| xLSTM | xLSTM: Extended Long Short-Term Memory | https://www.youtube.com/watch?v=0OaEv1a5jUM |
+| Byte Latent Transformer | Patches Scale Better Than Tokens (Paper Explained) | confirmed on channel; clean watch ID not captured |
+| ViT | An Image Is Worth 16x16 Words (Paper Explained) | https://www.youtube.com/watch?v=8phM16htKbU |
+| GPT-3 | Language Models are Few-Shot Learners | https://www.youtube.com/watch?v=SY5PvZrJhLE |
+| LLaMA 1 | Open and Efficient Foundation Language Models | confirmed via his LinkedIn; ID not captured |
+| Llama 2 | Open Foundation and Fine-Tuned Chat Models | https://www.youtube.com/watch?v=HyppoCyOwfY |
+| Mixtral | Mixtral of Experts (Paper Explained) | https://www.youtube.com/watch?v=mwO6v4BlgZQ |
+| Switch Transformer | Scaling to Trillion Parameter Models | https://www.youtube.com/watch?v=iAR8LkkMMIM |
+| Tree of Thoughts | Deliberate Problem Solving with LLMs | https://www.youtube.com/watch?v=ut5kp56wW_4 |
+| CLIP | Connecting Text and Images (Paper Explained) | https://www.youtube.com/watch?v=T9XSU0pKX2E |
+| NeRF | Representing Scenes as Neural Radiance Fields | https://www.youtube.com/watch?v=CRlN-cYFxTk |
+| AlphaFold 2 | AI Breakthrough in Protein Folding | https://www.youtube.com/watch?v=B9PL__gVxLI |
+| AlphaTensor | New Algorithms for Matrix Multiplication | https://www.youtube.com/watch?v=8ILk4Wjo5rc |
+
+Partial/adjacent: **BLOOM** and **Whisper** appear only in his `[ML News]` segments, not as dedicated explainers; his **DDPM**-area video covers Dhariwal & Nichol's "Diffusion Models Beat GANs," not the original Ho et al. 2020 paper. He is also a listed **co-author on OLMo**. Not found as dedicated explainers: S4, Hyena, HRM, Large Concept Models, FlashAttention, LoRA/QLoRA, GPTQ, Chinchilla, CoT, InstructGPT, DPO, Toolformer, ReAct, SAM, Stable Diffusion, 3D Gaussian Splatting.
+Bonus (not on the main list): **Gato** (https://www.youtube.com/watch?v=kT6DYKgWNHg), **MLP-Mixer** (https://www.youtube.com/watch?v=7K4Z8RqjWIk), AlphaCode, Decision Transformer.
+
+### AI Bites — [@AIBites](https://www.youtube.com/@AIBites)
+Channel is well-indexed on Class Central, so "not found" here is meaningful. Verified paper explainers from your list:
+
+| Paper | Evidence |
+|---|---|
+| xLSTM | Class Central "from AI Bites" page (companion article on ai-bites.net) |
+| LoRA | Class Central "from AI Bites" page |
+| QLoRA | ai-bites.net article — "QLoRA — Train your LLMs on a Single GPU" |
+| DeepSeek-R1 | Class Central "from AI Bites" page (V3 specifically not found) |
+| Segment Anything (SAM) | Class Central "from AI Bites" page |
+
+Other genuine AI Bites paper videos surfaced (outside your list): ImageBind, LLaVA, ControlNet, Lumiere, Stable **Video** Diffusion, LLaDA, "Transformers without Normalization" (DynamicTanh), Qwen 2.5 Coder. Not found from your list: Mamba, S4, RWKV, RetNet, Hyena, HRM, Large Concept Models, BLT, FlashAttention, GPTQ, Chinchilla, MoE, GPT-3, LLaMA, Mistral, OLMo, BLOOM, CoT, InstructGPT, DPO, Toolformer, ReAct, ToT, DDPM, core Stable/Latent Diffusion, ViT, CLIP, Whisper, NeRF, 3DGS, AlphaFold, AlphaTensor.
+
+### Gabriel Mongaras — [@GabrielMongaras](https://www.youtube.com/@GabrielMongaras)
+His channel focuses on recent attention/architecture and diffusion deep-dives (he's an ML researcher who has published on Mamba-style linear attention himself). Verified from your list:
+
+| Paper | Video | Link |
+|---|---|---|
+| Vision Transformer (ViT) | Vision Transformer (ViT) | https://www.youtube.com/watch?v=kxan5Tvui60 |
+| Segment Anything (SAM) | SAM — Foundational Model Deep Dive | https://www.youtube.com/watch?v=X2b_BD_LgwU |
+
+Bonus (not on the main list): Diffusion Transformers / DiT / MMDiT (https://www.youtube.com/watch?v=jNPmSjrxGtY), Cached Transformers (https://www.youtube.com/watch?v=DAAcndZl19s), Boundary Attention (https://www.youtube.com/watch?v=CEoOMDN9g2g).
+**Honest gap:** his architecture deep-dives (Mamba, RWKV, DeepSeek/native sparse attention, FlashAttention, etc.) are squarely his wheelhouse and he very likely covers several more on your list, but the YouTube egress block prevented me from confirming specific watch URLs for them via search — so I've only listed what surfaced with clear attribution rather than guess.
+
+---
+
 ## Notes & sources to verify
 - Years are first public release (arXiv/preprint) where applicable; some have later journal versions.
 - "OSS" links point to the canonical repo; for closed-weight papers (GPT-3, Chinchilla, InstructGPT) the method is open but weights are not.

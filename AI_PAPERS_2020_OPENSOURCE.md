@@ -129,15 +129,21 @@ Channel is well-indexed on Class Central, so "not found" here is meaningful. Ver
 Other genuine AI Bites paper videos surfaced (outside your list): ImageBind, LLaVA, ControlNet, Lumiere, Stable **Video** Diffusion, LLaDA, "Transformers without Normalization" (DynamicTanh), Qwen 2.5 Coder. Not found from your list: Mamba, S4, RWKV, RetNet, Hyena, HRM, Large Concept Models, BLT, FlashAttention, GPTQ, Chinchilla, MoE, GPT-3, LLaMA, Mistral, OLMo, BLOOM, CoT, InstructGPT, DPO, Toolformer, ReAct, ToT, DDPM, core Stable/Latent Diffusion, ViT, CLIP, Whisper, NeRF, 3DGS, AlphaFold, AlphaTensor.
 
 ### Gabriel Mongaras — [@GabrielMongaras](https://www.youtube.com/@GabrielMongaras)
-His channel focuses on recent attention/architecture and diffusion deep-dives (he's an ML researcher who has published on Mamba-style linear attention himself). Verified from your list:
+His channel focuses on very recent attention/efficiency/architecture and diffusion deep-dives (he's an ML researcher who has published on Mamba-style linear attention himself — the "2Mamba2Furious" paper). Verified from your list:
 
 | Paper | Video | Link |
 |---|---|---|
 | Vision Transformer (ViT) | Vision Transformer (ViT) | https://www.youtube.com/watch?v=kxan5Tvui60 |
 | Segment Anything (SAM) | SAM — Foundational Model Deep Dive | https://www.youtube.com/watch?v=X2b_BD_LgwU |
+| FlashAttention | FlashAttention Explained: Theory + Triton Implementation | https://www.youtube.com/watch?v=orKwx_FUyug |
+| DeepSeek (V3/R1) | Native Sparse Attention — Secret Sauce Behind DeepSeek R1 | https://www.youtube.com/watch?v=zlJWoODgKrc |
+| DPO | Direct Preference Optimization (DPO) Explained | https://www.youtube.com/watch?v=HCFTXTn1PHA *(medium-high confidence)* |
 
-Bonus (not on the main list): Diffusion Transformers / DiT / MMDiT (https://www.youtube.com/watch?v=jNPmSjrxGtY), Cached Transformers (https://www.youtube.com/watch?v=DAAcndZl19s), Boundary Attention (https://www.youtube.com/watch?v=CEoOMDN9g2g).
-**Honest gap:** his architecture deep-dives (Mamba, RWKV, DeepSeek/native sparse attention, FlashAttention, etc.) are squarely his wheelhouse and he very likely covers several more on your list, but the YouTube egress block prevented me from confirming specific watch URLs for them via search — so I've only listed what surfaced with clear attribution rather than guess.
+Close-but-not-exact (he covers the *successor* paper, not the one on your list):
+**DoRA** instead of LoRA/QLoRA (https://www.youtube.com/watch?v=m7KQdGSr0Dg); **RWKV-7 "Goose"** instead of original RWKV (https://www.youtube.com/watch?v=Vz_ud4x0YDs); **Soft MoE** instead of Switch Transformer (https://www.youtube.com/watch?v=-IBJ1CRO9Zw). His DeepSeek video is on the V3 / Native Sparse Attention architecture rather than an R1 reasoning/RL explainer.
+
+Not found (no URL verifiably tied to his channel): original Mamba (he wrote a *paper* on it but no breakdown video surfaced), S4, RetNet, Hyena, xLSTM, HRM, Large Concept Models, BLT, GPTQ, Chinchilla, Switch Transformer, GPT-3, LLaMA, Mistral/Mixtral, OLMo, BLOOM, CoT, InstructGPT, Toolformer, ReAct, ToT, DDPM (video), Stable Diffusion (video), CLIP, Whisper, NeRF, 3DGS, AlphaFold, AlphaTensor.
+Bonus (not on the main list): Titans (https://www.youtube.com/watch?v=lWgFuHy_m-c), ATLAS (https://www.youtube.com/watch?v=cNfX1aRr9Hg), Diffusion Transformers/DiT/MMDiT (https://www.youtube.com/watch?v=jNPmSjrxGtY), DALL-E 3 (https://www.youtube.com/watch?v=2NmRJxaUwyE), Cached Transformers (https://www.youtube.com/watch?v=DAAcndZl19s), Boundary Attention (https://www.youtube.com/watch?v=CEoOMDN9g2g).
 
 ---
 
